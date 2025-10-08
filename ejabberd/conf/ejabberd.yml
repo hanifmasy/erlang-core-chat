@@ -60,6 +60,12 @@ api_permissions:
       - "!stop"
 
 modules:
+  mod_mam:
+    default: always
+    db_type: mnesia
+  mod_offline: {}
+  mod_vcard: {}
+  mod_announce: {}
   mod_adhoc: {}
   mod_pubsub: {}
   mod_roster: {}
