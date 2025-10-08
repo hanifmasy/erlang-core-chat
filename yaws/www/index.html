@@ -1,48 +1,184 @@
 <!DOCTYPE html>
 <html>
   <head>
-    <meta charset="UTF-8" />
-    <title>Simple XMPP Chat</title>
+    <meta charset="utf-8" />
+    <title>Tiny XMPP Chat (YAWS)</title>
+    <style>
+      body {
+        font-family: Arial;
+        padding: 12px;
+      }
+      #messages {
+        border: 1px solid #ddd;
+        height: 220px;
+        overflow: auto;
+        padding: 8px;
+        margin-bottom: 8px;
+      }
+      #roster {
+        border: 1px solid #ddd;
+        height: 220px;
+        overflow: auto;
+        padding: 8px;
+        width: 200px;
+        float: left;
+        margin-right: 12px;
+      }
+      #controls {
+        overflow: hidden;
+      }
+    </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/strophe.js/1.2.2/strophe.min.js"></script>
   </head>
   <body>
-    <h1>Simple XMPP Chat</h1>
-    <input id="jid" placeholder="user@localhost" value="admin@localhost" />
-    <input id="pass" type="password" placeholder="password" value="password" />
-    <button onclick="connect()">Connect</button>
+    <h2>Tiny XMPP Chat (YAWS)</h2>
 
-    <div id="log"></div>
+    <div>
+      <label>JID: <input id="jid" value="alice@localhost" /></label>
+      <label
+        >Password: <input id="pass" type="password" value="passalice"
+      /></label>
+      <button id="connectBtn">Connect</button>
+      <span id="status">Status: disconnected</span>
+    </div>
+
+    <div style="margin-top: 12px">
+      <div id="roster"></div>
+
+      <div style="overflow: auto">
+        <div id="messages"></div>
+
+        <div id="controls">
+          <input
+            id="to"
+            placeholder="to (bob@localhost)"
+            style="width: 320px"
+          />
+          <input id="msg" placeholder="Message" style="width: 420px" />
+          <button id="sendBtn">Send</button>
+        </div>
+      </div>
+    </div>
 
     <script>
+      const BOSH = "/bosh"; // YAWS proxies to ejabberd BOSH (or direct ejabberd if YAWS config proxies)
       let conn = null;
+      let currentJid = null;
 
-      function log(msg) {
-        const el = document.getElementById("log");
-        el.innerHTML += msg + "<br>";
+      function log(s) {
+        const el = document.getElementById("messages");
+        el.innerHTML += s + "<br>";
+        el.scrollTop = el.scrollHeight;
+      }
+
+      function updateStatus(s) {
+        document.getElementById("status").innerText = "Status: " + s;
+      }
+
+      function onMessage(msg) {
+        const from = msg.getAttribute("from");
+        const body = msg.getElementsByTagName("body")[0];
+        if (body) {
+          const txt = Strophe.getText(body);
+          log("<b>" + from + "</b>: " + txt);
+        }
+        return true;
+      }
+
+      function onPresence(pres) {
+        const from = pres.getAttribute("from");
+        const type = pres.getAttribute("type") || "available";
+        // simple presence handling
+        const rosterEl = document.getElementById("roster");
+        // update or add presence line
+        let id = "r-" + from.replace(/[@\/]/g, "_");
+        let el = document.getElementById(id);
+        if (!el) {
+          el = document.createElement("div");
+          el.id = id;
+          rosterEl.appendChild(el);
+        }
+        el.innerHTML = "<b>" + from + "</b> — " + type;
+        return true;
+      }
+
+      function onConnect(status) {
+        switch (status) {
+          case Strophe.Status.CONNECTING:
+            updateStatus("connecting");
+            break;
+          case Strophe.Status.CONNFAIL:
+            updateStatus("connection failed");
+            break;
+          case Strophe.Status.AUTHFAIL:
+            updateStatus("auth failed");
+            break;
+          case Strophe.Status.CONNECTED:
+            updateStatus("connected");
+            // announce presence and add handlers
+            conn.addHandler(onMessage, null, "message", "chat");
+            conn.addHandler(onPresence, null, "presence");
+            conn.send($pres());
+            // fetch roster
+            getRoster();
+            break;
+          case Strophe.Status.DISCONNECTED:
+            updateStatus("disconnected");
+            break;
+        }
       }
 
       function connect() {
         const jid = document.getElementById("jid").value;
         const pass = document.getElementById("pass").value;
-
-        conn = new Strophe.Connection("http://localhost:5280/bosh");
-        conn.connect(jid, pass, (status) => {
-          switch (status) {
-            case Strophe.Status.CONNECTED:
-              log("✅ Connected as " + jid);
-              conn.send($pres().tree());
-              break;
-            case Strophe.Status.AUTHFAIL:
-              log("❌ Authentication failed");
-              break;
-            case Strophe.Status.DISCONNECTED:
-              log("🔌 Disconnected");
-              break;
-            default:
-              log("Status: " + status);
-          }
-        });
+        currentJid = jid;
+        conn = new Strophe.Connection(BOSH, { keepalive: true });
+        conn.connect(jid, pass, onConnect);
       }
+
+      function getRoster() {
+        const iq = $iq({ type: "get" }).c("query", {
+          xmlns: "jabber:iq:roster",
+        });
+        conn.sendIQ(
+          iq,
+          (resp) => {
+            const items = resp.getElementsByTagName("item");
+            const rosterEl = document.getElementById("roster");
+            rosterEl.innerHTML = "<b>Roster</b><br>";
+            for (let i = 0; i < items.length; i++) {
+              const jid = items[i].getAttribute("jid");
+              const name = items[i].getAttribute("name") || jid;
+              const div = document.createElement("div");
+              const link = document.createElement("a");
+              link.href = "#";
+              link.textContent = name;
+              link.onclick = (e) => {
+                e.preventDefault();
+                document.getElementById("to").value = jid;
+              };
+              div.appendChild(link);
+              rosterEl.appendChild(div);
+            }
+          },
+          (err) => {
+            console.warn("roster error", err);
+          }
+        );
+      }
+
+      function sendMessage() {
+        const to = document.getElementById("to").value;
+        const text = document.getElementById("msg").value;
+        if (!to || !text) return;
+        const stanza = $msg({ to: to, type: "chat" }).c("body").t(text);
+        conn.send(stanza);
+        log("<b>me</b> → " + to + ": " + text);
+        document.getElementById("msg").value = "";
+      }
+
+      document.getElementById("connectBtn").onclick = connect;
+      document.getElementById("sendBtn").onclick = sendMessage;
     </script>
   </body>
 </html>
