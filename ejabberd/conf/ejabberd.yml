@@ -1,0 +1,75 @@
+hosts:
+  - "localhost"
+
+listen:
+  -
+    port: 5222
+    module: ejabberd_c2s
+    max_stanza_size: 65536
+    shaper: c2s_shaper
+    access: c2s
+  -
+    port: 5280
+    module: ejabberd_http
+    request_handlers:
+      "/admin": ejabberd_web_admin
+      "/api": mod_http_api
+      "/bosh": mod_bosh
+      "/ws": ejabberd_http_ws
+    custom_headers:
+      "Access-Control-Allow-Origin": "*"
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS"
+      "Access-Control-Allow-Headers": "Content-Type, Authorization"
+
+auth_method: internal
+default_db: mnesia
+
+acl:
+  local:
+    user_regexp: ""
+  loopback:
+    ip:
+      - "127.0.0.0/8"
+      - "::1/128"
+
+access_rules:
+  local:
+    allow: local
+  c2s:
+    allow: all
+  muc:
+    allow: all
+  configure:
+    allow: loopback
+
+shaper_rules:
+  max_user_sessions: 10
+
+api_permissions:
+  "console commands":
+    from:
+      - ejabberd_ctl
+    who: all
+    what: "*"
+  "admin access":
+    who:
+      - ip: "127.0.0.1/8"
+      - ip: "::1/128"
+    what:
+      - "*"
+      - "!stop"
+
+modules:
+  mod_adhoc: {}
+  mod_pubsub: {}
+  mod_roster: {}
+  mod_privacy: {}
+  mod_caps: {}
+  mod_last: {}
+  mod_muc:
+    host: "conference.@HOST@"
+  mod_bosh: {}
+  mod_ping: {}
+  mod_register:
+    access_from: all
+  mod_http_api: {}

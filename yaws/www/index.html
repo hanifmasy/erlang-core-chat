@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Simple XMPP Chat</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/strophe.js/1.2.2/strophe.min.js"></script>
+  </head>
+  <body>
+    <h1>Simple XMPP Chat</h1>
+    <input id="jid" placeholder="user@localhost" value="admin@localhost" />
+    <input id="pass" type="password" placeholder="password" value="password" />
+    <button onclick="connect()">Connect</button>
+
+    <div id="log"></div>
+
+    <script>
+      let conn = null;
+
+      function log(msg) {
+        const el = document.getElementById("log");
+        el.innerHTML += msg + "<br>";
+      }
+
+      function connect() {
+        const jid = document.getElementById("jid").value;
+        const pass = document.getElementById("pass").value;
+
+        conn = new Strophe.Connection("http://localhost:5280/bosh");
+        conn.connect(jid, pass, (status) => {
+          switch (status) {
+            case Strophe.Status.CONNECTED:
+              log("✅ Connected as " + jid);
+              conn.send($pres().tree());
+              break;
+            case Strophe.Status.AUTHFAIL:
+              log("❌ Authentication failed");
+              break;
+            case Strophe.Status.DISCONNECTED:
+              log("🔌 Disconnected");
+              break;
+            default:
+              log("Status: " + status);
+          }
+        });
+      }
+    </script>
+  </body>
+</html>
